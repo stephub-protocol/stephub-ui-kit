@@ -1,0 +1,51 @@
+{
+  "name": "@stephub/ui-kit",
+  "version": "0.1.0",
+  "description": "Web Components UI SDK for StepHub Protocol — embed fitness data widgets in any framework",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --format cjs,esm --dts",
+    "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
+    "type-check": "tsc --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "lit": "^3.1.0",
+    "@stephub/partner-sdk": "file:../stephub-sdk"
+  },
+  "devDependencies": {
+    "tsup": "^8.0.0",
+    "typescript": "^5.3.3"
+  },
+  "keywords": [
+    "stephub",
+    "web-components",
+    "lit",
+    "fitness",
+    "health",
+    "steps",
+    "ui-kit",
+    "proof-of-physical-work"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/stephub-protocol/stephub-ui-kit"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
