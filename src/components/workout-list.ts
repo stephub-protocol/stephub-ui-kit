@@ -1,9 +1,18 @@
 import { LitElement, html, css } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
-import { StepHubClient, type WorkoutEntry } from '@stephub/partner-sdk';
-import { themeDefaults, TIER_COLORS, TIER_EMOJI, type TrustTier } from '../theme.js';
+import { customElement, property } from 'lit/decorators.js';
+import { themeDefaults, TIER_COLORS, type TrustTier } from '../theme.js';
 import { glassCard, animations } from '../styles.js';
 import { formatDuration, formatDistance, formatEnergy, formatDate } from '../utils/format.js';
+
+export interface WorkoutItem {
+  type: string;
+  startTime: string;
+  endTime: string;
+  duration: number;
+  distance: number;
+  energy: number;
+  tier: string;
+}
 
 const WORKOUT_ICONS: Record<string, string> = {
   running: '\u{1F3C3}',
@@ -108,70 +117,19 @@ export class StepHubWorkoutList extends LitElement {
         flex-shrink: 0;
       }
 
-      .loading, .error, .empty {
+      .empty {
         text-align: center;
         padding: 24px 0;
         font-size: 13px;
         color: var(--stephub-text-muted);
       }
-
-      .error {
-        color: var(--stephub-color-error);
-      }
     `,
   ];
 
-  @property({ type: String, attribute: 'client-id' }) clientId = '';
-  @property({ type: String, attribute: 'client-secret' }) clientSecret = '';
-  @property({ type: String, attribute: 'api-url' }) apiUrl = 'https://api.stephubprotocol.xyz';
-  @property({ type: String, attribute: 'user-id' }) userId = '';
-  @property({ type: Number }) limit = 5;
+  /** Array of workout entries to display */
+  @property({ type: Array }) workouts: WorkoutItem[] = [];
 
-  // Direct data injection
-  @property({ type: Array }) workouts?: WorkoutEntry[];
-
-  @state() private _workouts: WorkoutEntry[] = [];
-  @state() private _loading = false;
-  @state() private _error = '';
-
-  private _client: StepHubClient | null = null;
-
-  connectedCallback() {
-    super.connectedCallback();
-    if (this.workouts) {
-      this._workouts = this.workouts;
-    } else if (this.clientId && this.userId) {
-      this._fetchData();
-    }
-  }
-
-  updated(changed: Map<string, unknown>) {
-    if (changed.has('workouts') && this.workouts) {
-      this._workouts = this.workouts;
-    }
-  }
-
-  private async _fetchData() {
-    this._loading = true;
-    this._error = '';
-    try {
-      if (!this._client) {
-        this._client = new StepHubClient({
-          apiUrl: this.apiUrl,
-          clientId: this.clientId,
-          clientSecret: this.clientSecret,
-        });
-      }
-      const result = await this._client.getWorkoutHistory(this.userId, { limit: this.limit });
-      this._workouts = result.workouts;
-    } catch (err) {
-      this._error = err instanceof Error ? err.message : 'Failed to load workouts';
-    } finally {
-      this._loading = false;
-    }
-  }
-
-  private _renderWorkout(w: WorkoutEntry) {
+  private _renderWorkout(w: WorkoutItem) {
     const icon = WORKOUT_ICONS[w.type?.toLowerCase()] || WORKOUT_ICONS.default;
     const tierColors = TIER_COLORS[w.tier?.toUpperCase() as TrustTier];
 
@@ -195,20 +153,14 @@ export class StepHubWorkoutList extends LitElement {
   }
 
   render() {
-    if (this._loading) {
-      return html`<div class="glass-card container"><div class="loading">Loading workouts...</div></div>`;
-    }
-    if (this._error) {
-      return html`<div class="glass-card container"><div class="error">${this._error}</div></div>`;
-    }
-    if (!this._workouts.length) {
+    if (!this.workouts.length) {
       return html`<div class="glass-card container"><div class="empty">No workouts yet</div></div>`;
     }
 
     return html`
       <div class="glass-card container">
         <div class="header">Recent Workouts</div>
-        ${this._workouts.map((w) => this._renderWorkout(w))}
+        ${this.workouts.map((w) => this._renderWorkout(w))}
       </div>
     `;
   }

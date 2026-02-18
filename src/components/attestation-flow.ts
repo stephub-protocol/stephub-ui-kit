@@ -1,10 +1,22 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { StepHubClient, type PrepareAttestationResponse } from '@stephub/partner-sdk';
 import { themeDefaults } from '../theme.js';
 import { glassCard, animations, buttonStyles, spinnerStyles } from '../styles.js';
 
-type FlowState = 'idle' | 'preparing' | 'ready' | 'confirming' | 'done' | 'error';
+export interface AttestationData {
+  schemaUid: string;
+  easContractAddress: string;
+  recipient: string;
+  encodedData: string;
+  chainId: number;
+  attestFee: string;
+  revocable: boolean;
+}
+
+export interface AttestationResult {
+  attestationUid: string;
+  easScanUrl: string;
+}
 
 @customElement('stephub-attestation-flow')
 export class StepHubAttestationFlow extends LitElement {
@@ -137,95 +149,40 @@ export class StepHubAttestationFlow extends LitElement {
     `,
   ];
 
-  @property({ type: String, attribute: 'client-id' }) clientId = '';
-  @property({ type: String, attribute: 'client-secret' }) clientSecret = '';
-  @property({ type: String, attribute: 'api-url' }) apiUrl = 'https://api.stephubprotocol.xyz';
-  @property({ type: String, attribute: 'user-id' }) userId = '';
+  /** Current flow state — controlled externally */
+  @property({ type: String }) state: 'idle' | 'preparing' | 'ready' | 'confirming' | 'done' | 'error' = 'idle';
 
-  @state() private _state: FlowState = 'idle';
-  @state() private _attestation: PrepareAttestationResponse | null = null;
+  /** Attestation data to display in "ready" state (from partner backend) */
+  @property({ type: Object }) attestation: AttestationData | null = null;
+
+  /** Result data for "done" state */
+  @property({ type: Object }) result: AttestationResult | null = null;
+
+  /** Error message for "error" state */
+  @property({ type: String }) error = '';
+
   @state() private _txHash = '';
   @state() private _attestationUid = '';
-  @state() private _error = '';
-  @state() private _easScanUrl = '';
 
-  private _client: StepHubClient | null = null;
-
-  private _getClient(): StepHubClient {
-    if (!this._client) {
-      this._client = new StepHubClient({
-        apiUrl: this.apiUrl,
-        clientId: this.clientId,
-        clientSecret: this.clientSecret,
-      });
-    }
-    return this._client;
+  private _onPrepareClick() {
+    this.dispatchEvent(new CustomEvent('stephub-prepare-click', { bubbles: true, composed: true }));
   }
 
-  private async _prepare() {
-    this._state = 'preparing';
-    this._error = '';
-    try {
-      const client = this._getClient();
-      const result = await client.prepareAttestation(this.userId);
-      this._attestation = result;
-      this._state = 'ready';
-
-      this.dispatchEvent(
-        new CustomEvent('stephub-attestation-prepared', {
-          bubbles: true,
-          composed: true,
-          detail: {
-            encodedData: result.encodedData,
-            easContractAddress: result.easContractAddress,
-            schemaUid: result.schemaUid,
-            recipient: result.recipient,
-            chainId: result.chainId,
-            attestFee: result.attestFee,
-            revocable: result.revocable,
-          },
-        }),
-      );
-    } catch (err) {
-      this._state = 'error';
-      this._error = err instanceof Error ? err.message : 'Failed to prepare attestation';
-    }
-  }
-
-  private async _confirm() {
+  private _onConfirmClick() {
     if (!this._attestationUid.trim() || !this._txHash.trim()) return;
-
-    this._state = 'confirming';
-    this._error = '';
-    try {
-      const client = this._getClient();
-      const result = await client.confirmAttestation(this.userId, this._attestationUid, this._txHash);
-      this._easScanUrl = result.easScanUrl;
-      this._state = 'done';
-
-      this.dispatchEvent(
-        new CustomEvent('stephub-attestation-confirmed', {
-          bubbles: true,
-          composed: true,
-          detail: {
-            attestationUid: result.attestationUid,
-            easScanUrl: result.easScanUrl,
-          },
-        }),
-      );
-    } catch (err) {
-      this._state = 'error';
-      this._error = err instanceof Error ? err.message : 'Failed to confirm attestation';
-    }
+    this.dispatchEvent(
+      new CustomEvent('stephub-confirm-click', {
+        bubbles: true,
+        composed: true,
+        detail: { attestationUid: this._attestationUid, txHash: this._txHash },
+      }),
+    );
   }
 
-  private _reset() {
-    this._state = 'idle';
-    this._attestation = null;
+  private _onResetClick() {
     this._txHash = '';
     this._attestationUid = '';
-    this._error = '';
-    this._easScanUrl = '';
+    this.dispatchEvent(new CustomEvent('stephub-reset-click', { bubbles: true, composed: true }));
   }
 
   render() {
@@ -233,47 +190,47 @@ export class StepHubAttestationFlow extends LitElement {
       <div class="glass-card container">
         <h3 class="title">On-Chain Attestation</h3>
 
-        ${this._state === 'idle' ? html`
+        ${this.state === 'idle' ? html`
           <p style="font-size: 13px; color: var(--stephub-text-secondary); margin: 0 0 16px;">
             Create a verifiable on-chain proof of your physical activity using EAS (Ethereum Attestation Service).
           </p>
-          <button class="btn btn-primary full-width" @click="${this._prepare}">
+          <button class="btn btn-primary full-width" @click="${this._onPrepareClick}">
             Create Proof
           </button>
         ` : ''}
 
-        ${this._state === 'preparing' ? html`
+        ${this.state === 'preparing' ? html`
           <div style="display:flex;align-items:center;justify-content:center;gap:10px;padding:24px 0;">
             <span class="spinner"></span>
             <span style="font-size:14px;color:var(--stephub-text-secondary)">Preparing attestation...</span>
           </div>
         ` : ''}
 
-        ${this._state === 'ready' && this._attestation ? html`
+        ${this.state === 'ready' && this.attestation ? html`
           <div class="info-grid">
             <span class="info-label">Schema</span>
-            <span class="info-value">${this._attestation.schemaUid.slice(0, 10)}...${this._attestation.schemaUid.slice(-6)}</span>
+            <span class="info-value">${this.attestation.schemaUid.slice(0, 10)}...${this.attestation.schemaUid.slice(-6)}</span>
 
             <span class="info-label">Chain ID</span>
-            <span class="info-value normal">${this._attestation.chainId}</span>
+            <span class="info-value normal">${this.attestation.chainId}</span>
 
             <span class="info-label">Contract</span>
-            <span class="info-value">${this._attestation.easContractAddress.slice(0, 10)}...${this._attestation.easContractAddress.slice(-6)}</span>
+            <span class="info-value">${this.attestation.easContractAddress.slice(0, 10)}...${this.attestation.easContractAddress.slice(-6)}</span>
 
             <span class="info-label">Recipient</span>
-            <span class="info-value">${this._attestation.recipient.slice(0, 10)}...${this._attestation.recipient.slice(-6)}</span>
+            <span class="info-value">${this.attestation.recipient.slice(0, 10)}...${this.attestation.recipient.slice(-6)}</span>
 
             <span class="info-label">Fee</span>
-            <span class="info-value normal">${this._attestation.attestFee} wei</span>
+            <span class="info-value normal">${this.attestation.attestFee} wei</span>
 
             <span class="info-label">Revocable</span>
-            <span class="info-value normal">${this._attestation.revocable ? 'Yes' : 'No'}</span>
+            <span class="info-value normal">${this.attestation.revocable ? 'Yes' : 'No'}</span>
           </div>
 
           <hr class="divider" />
 
           <p style="font-size: 12px; color: var(--stephub-text-muted); margin: 0 0 12px;">
-            Submit the transaction using the encodedData above, then enter the attestation UID and tx hash below.
+            Submit the transaction using the encodedData, then enter the attestation UID and tx hash below.
           </p>
 
           <div class="actions">
@@ -300,36 +257,36 @@ export class StepHubAttestationFlow extends LitElement {
             <button
               class="btn btn-primary full-width"
               ?disabled="${!this._attestationUid.trim() || !this._txHash.trim()}"
-              @click="${this._confirm}"
+              @click="${this._onConfirmClick}"
             >
               Confirm Attestation
             </button>
           </div>
         ` : ''}
 
-        ${this._state === 'confirming' ? html`
+        ${this.state === 'confirming' ? html`
           <div style="display:flex;align-items:center;justify-content:center;gap:10px;padding:24px 0;">
             <span class="spinner"></span>
             <span style="font-size:14px;color:var(--stephub-text-secondary)">Confirming attestation...</span>
           </div>
         ` : ''}
 
-        ${this._state === 'done' ? html`
+        ${this.state === 'done' && this.result ? html`
           <div class="success">
             <span class="icon">\u2705</span>
             <div class="msg">Attestation Confirmed!</div>
-            ${this._easScanUrl
-              ? html`<a href="${this._easScanUrl}" target="_blank" rel="noopener noreferrer">View on EAS Scan \u2197</a>`
+            ${this.result.easScanUrl
+              ? html`<a href="${this.result.easScanUrl}" target="_blank" rel="noopener noreferrer">View on EAS Scan \u2197</a>`
               : nothing}
           </div>
-          <button class="btn btn-secondary full-width" @click="${this._reset}" style="margin-top:12px;">
+          <button class="btn btn-secondary full-width" @click="${this._onResetClick}" style="margin-top:12px;">
             Create Another
           </button>
         ` : ''}
 
-        ${this._state === 'error' ? html`
-          <div class="error-msg">${this._error}</div>
-          <button class="btn btn-secondary full-width" @click="${this._reset}" style="margin-top:12px;">
+        ${this.state === 'error' ? html`
+          <div class="error-msg">${this.error}</div>
+          <button class="btn btn-secondary full-width" @click="${this._onResetClick}" style="margin-top:12px;">
             Try Again
           </button>
         ` : ''}

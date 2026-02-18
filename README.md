@@ -4,6 +4,8 @@ Web Components UI SDK for **StepHub Protocol** — embed fitness data widgets in
 
 Built with [Lit](https://lit.dev/) (~5KB), framework-agnostic, Shadow DOM isolated.
 
+**Pure presentation** — components only render data you pass via props. No API calls, no secrets on the frontend. Your backend fetches data from StepHub API using `@stephub/partner-sdk`, then passes it to these components.
+
 ## Install
 
 ```bash
@@ -25,32 +27,54 @@ npm install @stephub/ui-kit
 
 <!-- Stats card -->
 <stephub-stats-card label="Weekly Steps" value="84521" delta="+12%" icon="steps"></stephub-stats-card>
+```
 
-<!-- Connect button (full flow) -->
-<stephub-connect-button
-  client-id="your_app_id"
-  client-secret="your_secret"
-  user-id="telegram_12345"
-  permissions="READ_STEPS,READ_TRUST_TIER"
-></stephub-connect-button>
+### Data flow
+
+```
+Your backend ──(@stephub/partner-sdk)──→ StepHub API
+     │
+     ↓  (your own API / props)
+Your frontend
+     │
+     ↓  (attributes / properties)
+<stephub-*> components
 ```
 
 ## Components
 
 ### `<stephub-connect-button>`
 
-Full connection flow: click → QR/code modal → polling → connected.
+Styled button with built-in connect modal. State controlled externally.
 
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `client-id` | string | — | Partner app ID |
-| `client-secret` | string | — | Partner secret |
-| `api-url` | string | `https://api.stephubprotocol.xyz` | API base URL |
-| `user-id` | string | — | External user ID |
-| `permissions` | string | `READ_STEPS,READ_TRUST_TIER` | Comma-separated scopes |
 | `label` | string | `Connect StepHub` | Button text |
+| `state` | `idle\|connecting\|waiting\|connected\|error` | `idle` | Button state |
+| `show-modal` | boolean | `false` | Show connect modal |
+| `connection-code` | string | — | 6-char code for modal |
+| `qr-data` | string | — | Base64 QR image for modal |
+| `deeplink` | string | — | App deeplink URL |
+| `expires-at` | string | — | ISO 8601 expiration |
+| `modal-status` | `pending\|authorized\|expired` | `pending` | Modal status |
 
-**Events:** `stephub-connected`, `stephub-error`, `stephub-expired`
+**Events:** `stephub-connect-click`, `stephub-modal-close`
+
+```js
+const btn = document.querySelector('stephub-connect-button');
+
+btn.addEventListener('stephub-connect-click', async () => {
+  btn.state = 'connecting';
+  const { connectionCode, qrCode, deeplink, expiresAt } = await fetch('/api/stephub/connect').then(r => r.json());
+  btn.connectionCode = connectionCode;
+  btn.qrData = qrCode;
+  btn.deeplink = deeplink;
+  btn.expiresAt = expiresAt;
+  btn.showModal = true;
+  btn.state = 'waiting';
+  // poll your backend for status...
+});
+```
 
 ### `<stephub-connect-modal>`
 
@@ -63,6 +87,8 @@ QR code modal with countdown timer. Usually managed by `<stephub-connect-button>
 | `deeplink` | string | App deeplink URL |
 | `expires-at` | string | ISO 8601 expiration |
 | `status` | `pending\|authorized\|expired` | Current status |
+
+**Events:** `stephub-close`, `stephub-expired`
 
 ### `<stephub-trust-badge>`
 
@@ -97,43 +123,64 @@ Glassmorphism card with icon, value, and delta indicator.
 
 ### `<stephub-daily-chart>`
 
-Auto-fetching SVG bar chart for daily activity.
+SVG bar chart for daily activity. Pass data via `.data` property.
 
-| Attribute | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `client-id` | string | — | Partner app ID |
-| `client-secret` | string | — | Partner secret |
-| `api-url` | string | `https://api.stephubprotocol.xyz` | API base URL |
-| `user-id` | string | — | External user ID |
-| `days` | number | `7` | Number of days |
-| `metric` | `steps\|distance\|activeKcal\|flights` | `steps` | Metric to display |
-| `data` | `DailyStatDay[]` | — | Direct data injection (skips fetch) |
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `data` | `DailyChartDay[]` | `[]` | Array of `{ date, steps, distance, activeKcal, flights }` |
+| `metric` | `steps\|distance\|activeKcal\|flights` | `steps` | Which metric to chart |
+
+```js
+const chart = document.querySelector('stephub-daily-chart');
+chart.data = await fetch('/api/stephub/daily-stats').then(r => r.json());
+```
 
 ### `<stephub-workout-list>`
 
-Auto-fetching list of recent workouts.
+List of recent workouts. Pass data via `.workouts` property.
 
-| Attribute | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `client-id` | string | — | Partner app ID |
-| `client-secret` | string | — | Partner secret |
-| `api-url` | string | — | API base URL |
-| `user-id` | string | — | External user ID |
-| `limit` | number | `5` | Max workouts to show |
-| `workouts` | `WorkoutEntry[]` | — | Direct data injection |
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `workouts` | `WorkoutItem[]` | `[]` | Array of `{ type, startTime, endTime, duration, distance, energy, tier }` |
+
+```js
+const list = document.querySelector('stephub-workout-list');
+list.workouts = await fetch('/api/stephub/workouts').then(r => r.json());
+```
 
 ### `<stephub-attestation-flow>`
 
-Multi-step on-chain attestation UI (prepare → sign → confirm).
+Multi-step on-chain attestation UI. State and data controlled externally.
 
-| Attribute | Type | Description |
-|-----------|------|-------------|
-| `client-id` | string | Partner app ID |
-| `client-secret` | string | Partner secret |
-| `api-url` | string | API base URL |
-| `user-id` | string | External user ID |
+| Attribute/Property | Type | Default | Description |
+|--------------------|------|---------|-------------|
+| `state` | `idle\|preparing\|ready\|confirming\|done\|error` | `idle` | Flow state |
+| `attestation` | `AttestationData` | `null` | Attestation data for "ready" state |
+| `result` | `AttestationResult` | `null` | Result for "done" state |
+| `error` | string | — | Error message |
 
-**Events:** `stephub-attestation-prepared`, `stephub-attestation-confirmed`
+**Events:** `stephub-prepare-click`, `stephub-confirm-click` (detail: `{ attestationUid, txHash }`), `stephub-reset-click`
+
+```js
+const flow = document.querySelector('stephub-attestation-flow');
+
+flow.addEventListener('stephub-prepare-click', async () => {
+  flow.state = 'preparing';
+  const data = await fetch('/api/stephub/prepare-attestation').then(r => r.json());
+  flow.attestation = data;
+  flow.state = 'ready';
+});
+
+flow.addEventListener('stephub-confirm-click', async (e) => {
+  flow.state = 'confirming';
+  const result = await fetch('/api/stephub/confirm-attestation', {
+    method: 'POST',
+    body: JSON.stringify(e.detail),
+  }).then(r => r.json());
+  flow.result = result;
+  flow.state = 'done';
+});
+```
 
 ## Theming
 
@@ -170,8 +217,8 @@ All events use `CustomEvent` with `bubbles: true, composed: true` (cross Shadow 
 
 ```js
 document.querySelector('stephub-connect-button')
-  .addEventListener('stephub-connected', (e) => {
-    console.log('Connected!', e.detail.userId);
+  .addEventListener('stephub-connect-click', () => {
+    // handle connect flow via your backend
   });
 ```
 

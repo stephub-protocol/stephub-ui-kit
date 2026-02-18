@@ -1,9 +1,16 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { StepHubClient, type DailyStatDay } from '@stephub/partner-sdk';
 import { themeDefaults } from '../theme.js';
 import { glassCard, animations } from '../styles.js';
 import { formatNumber, formatDateShort } from '../utils/format.js';
+
+export interface DailyChartDay {
+  date: string;
+  steps: number;
+  distance: number;
+  activeKcal: number;
+  flights: number;
+}
 
 @customElement('stephub-daily-chart')
 export class StepHubDailyChart extends LitElement {
@@ -96,7 +103,7 @@ export class StepHubDailyChart extends LitElement {
         z-index: 10;
       }
 
-      .loading {
+      .empty {
         display: flex;
         align-items: center;
         justify-content: center;
@@ -104,91 +111,27 @@ export class StepHubDailyChart extends LitElement {
         color: var(--stephub-text-muted);
         font-size: 13px;
       }
-
-      .error {
-        color: var(--stephub-color-error);
-        font-size: 13px;
-        text-align: center;
-        padding: 20px 0;
-      }
     `,
   ];
 
-  @property({ type: String, attribute: 'client-id' }) clientId = '';
-  @property({ type: String, attribute: 'client-secret' }) clientSecret = '';
-  @property({ type: String, attribute: 'api-url' }) apiUrl = 'https://api.stephubprotocol.xyz';
-  @property({ type: String, attribute: 'user-id' }) userId = '';
-  @property({ type: Number }) days = 7;
+  /** Array of daily stat objects to display */
+  @property({ type: Array }) data: DailyChartDay[] = [];
+
+  /** Which metric to render bars for */
   @property({ type: String }) metric: 'steps' | 'distance' | 'activeKcal' | 'flights' = 'steps';
 
-  // Allow direct data injection
-  @property({ type: Array }) data?: DailyStatDay[];
-
-  @state() private _days: DailyStatDay[] = [];
-  @state() private _loading = false;
-  @state() private _error = '';
   @state() private _hoveredIdx = -1;
 
-  private _client: StepHubClient | null = null;
-
-  connectedCallback() {
-    super.connectedCallback();
-    if (this.data) {
-      this._days = this.data;
-    } else if (this.clientId && this.userId) {
-      this._fetchData();
-    }
-  }
-
-  updated(changed: Map<string, unknown>) {
-    if (changed.has('data') && this.data) {
-      this._days = this.data;
-    }
-  }
-
-  private async _fetchData() {
-    this._loading = true;
-    this._error = '';
-    try {
-      if (!this._client) {
-        this._client = new StepHubClient({
-          apiUrl: this.apiUrl,
-          clientId: this.clientId,
-          clientSecret: this.clientSecret,
-        });
-      }
-      const end = new Date();
-      const start = new Date();
-      start.setDate(start.getDate() - this.days + 1);
-
-      const result = await this._client.getDailyStats(this.userId, {
-        startDate: start.toISOString().split('T')[0],
-        endDate: end.toISOString().split('T')[0],
-      });
-      this._days = result.days;
-    } catch (err) {
-      this._error = err instanceof Error ? err.message : 'Failed to load data';
-    } finally {
-      this._loading = false;
-    }
-  }
-
-  private _getMetricValue(day: DailyStatDay): number {
+  private _getMetricValue(day: DailyChartDay): number {
     return (day as unknown as Record<string, number>)[this.metric] ?? 0;
   }
 
   render() {
-    if (this._loading) {
-      return html`<div class="glass-card chart-container"><div class="loading">Loading...</div></div>`;
-    }
-    if (this._error) {
-      return html`<div class="glass-card chart-container"><div class="error">${this._error}</div></div>`;
-    }
-    if (!this._days.length) {
-      return html`<div class="glass-card chart-container"><div class="loading">No data</div></div>`;
+    if (!this.data.length) {
+      return html`<div class="glass-card chart-container"><div class="empty">No data</div></div>`;
     }
 
-    const values = this._days.map((d) => this._getMetricValue(d));
+    const values = this.data.map((d) => this._getMetricValue(d));
     const max = Math.max(...values, 1);
 
     return html`
@@ -198,7 +141,7 @@ export class StepHubDailyChart extends LitElement {
           <span class="metric-label">${this.metric}</span>
         </div>
         <div class="bars">
-          ${this._days.map((day, i) => {
+          ${this.data.map((day, i) => {
             const val = values[i];
             const height = Math.max((val / max) * 120, 4);
             return html`
