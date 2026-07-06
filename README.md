@@ -1,18 +1,41 @@
 # @stephub/ui-kit
 
-Web Components UI SDK for **StepHub Protocol** — embed fitness data widgets in any framework (React, Vue, Svelte, vanilla HTML).
+Web Components UI kit for **StepHub Protocol** — embed fitness data widgets in any framework (React, Vue, Svelte, vanilla HTML).
 
-Built with [Lit](https://lit.dev/) (~5KB), framework-agnostic, Shadow DOM isolated.
+Built with [Lit](https://lit.dev/), framework-agnostic, Shadow DOM isolated.
 
-**Pure presentation** — components only render data you pass via props. No API calls, no secrets on the frontend. Your backend fetches data from StepHub API using `@stephub/partner-sdk`, then passes it to these components.
+**Pure presentation** — components only render data you pass via attributes/properties. No API calls, no secrets on the frontend. Your backend fetches data from the StepHub API (e.g. with `@stephub/partner-sdk`), then passes it to these components.
 
-## Install
+## Status
+
+> **Not published to npm.** `npm install @stephub/ui-kit` does **not** work — there is no
+> such package in the public registry. Development has been frozen since 2026-02-18.
+> To use the kit, build it from source or vendor the `src/` directory into your project.
+
+### Naming caveat
+
+The name `@stephub/ui-kit` is also used by **private React** workspace packages inside
+StepHub monorepos (e.g. `packages/ui-kit` in the core monorepo and in
+`stephub-miniapps`, exporting `Button`/`StatCard`/`TierBadge`). Those are different,
+unrelated packages that happen to share the name. This repository is the standalone
+Lit Web Components kit.
+
+## Installation (from source)
 
 ```bash
-npm install @stephub/ui-kit
+git clone https://github.com/stephub-protocol/stephub-ui-kit
+cd stephub-ui-kit
+npm install
+npm run build   # tsup → dist/index.js (CJS), dist/index.mjs (ESM), dist/index.d.ts
 ```
 
+Then consume `dist/` directly (e.g. via a `file:` dependency or by copying it), or
+vendor `src/` into a TypeScript project that has `lit` (^3.1.0) installed — `lit` is the
+only runtime dependency. Requires Node.js >= 18 to build.
+
 ## Quick Start
+
+Once the package is built and resolvable in your project (see Installation above):
 
 ```html
 <script type="module">
@@ -42,6 +65,12 @@ Your frontend
 ```
 
 ## Components
+
+Importing the package (or any component module) auto-registers the custom elements via
+the `@customElement` decorator. The kit ships 8 components:
+`<stephub-connect-button>`, `<stephub-connect-modal>`, `<stephub-trust-badge>`,
+`<stephub-step-counter>`, `<stephub-stats-card>`, `<stephub-daily-chart>`,
+`<stephub-workout-list>`, `<stephub-attestation-flow>`.
 
 ### `<stephub-connect-button>`
 
@@ -221,6 +250,19 @@ document.querySelector('stephub-connect-button')
     // handle connect flow via your backend
   });
 ```
+
+## JavaScript Exports
+
+Besides registering the custom elements, the entrypoint (`src/index.ts`) exports:
+
+- Component classes: `StepHubConnectButton`, `StepHubConnectModal`, `StepHubTrustBadge`,
+  `StepHubStepCounter`, `StepHubStatsCard`, `StepHubDailyChart`, `StepHubWorkoutList`,
+  `StepHubAttestationFlow`
+- Types: `TrustTier`, `DailyChartDay`, `WorkoutItem`, `AttestationData`, `AttestationResult`
+- Theme: `TIER_COLORS`, `TIER_EMOJI`, `TIER_ORDER`, `themeDefaults`
+- Shared styles: `glassCard`, `animations`, `buttonStyles`, `typography`
+- Utils: `formatNumber`, `formatNumberFull`, `formatDuration`, `formatDistance`,
+  `formatDate`, `formatCountdown`, `formatEnergy`, `generateQR`
 
 ## License
 
